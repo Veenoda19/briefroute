@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BriefRoute · Request desk</title>
+<style>
+body{font:17px/1.55 system-ui;background:#f3f5ef;color:#153631;margin:5vh auto;width:min(90%,740px)}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #bccbc2;padding-bottom:16px}
+b{font-size:22px}h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.05em;margin:32px 0 0}p{margin:8px 0 22px}
+input,textarea,button{font:inherit;padding:11px 15px;border:1px solid #b8ccc4;border-radius:9px;box-sizing:border-box;color:inherit}
+input{width:46%}textarea{width:100%;margin:8px 0;resize:vertical}button{cursor:pointer;background:#d7edde;border:none;margin:3px 7px 4px 0;font-weight:600}
+.primary{background:#115c50;color:white}button:disabled{opacity:.45}article{background:white;border-radius:15px;padding:22px;margin:15px 0;overflow-wrap:anywhere}
+small{color:#48685e}#msg{color:#85431a;white-space:pre-wrap}h2{font-size:21px}
+</style>
+<header><b>↳ BriefRoute</b><input type=password id=token placeholder="Private app token" aria-label="Private app token"></header>
+<h1>Turn a brief into a ticket</h1><p>Review the suggested team and follow-up question before sharing.</p>
+<label for=brief>Client request</label><textarea id=brief rows=4 maxlength=3000 placeholder="Our checkout button freezes when tapped on mobile."></textarea>
+<button class=primary id=live>Draft with OpenAI</button><button id=sample>Try fixed sample</button><button id=refresh>Load queue</button>
+<p><small>Use synthetic data. Live drafts send the request to OpenAI. Approval posts to Slack if configured. Samples stay local.</small></p>
+<small id=metrics></small>
+<div id=msg role=status></div><h2>Awaiting review</h2><div id=queue></div>
+<script>
+const el=id=>document.getElementById(id);
+async function api(path,data){
+ const res=await fetch(path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+el('token').value.trim(),'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const r=await res.json(); if(!res.ok)throw Error(typeof r.detail==='string'?r.detail:'Check your token and enter 10–3000 characters.');return r
+}
+function action(btn,fn){btn.onclick=async()=>{btn.disabled=true;el('msg').textContent='Working…';try{const note=await fn();el('msg').textContent=note||''}catch(e){el('msg').textContent=e.message}finally{btn.disabled=false}}}
+async function load(){
+ const counts=await api("/metrics");el("metrics").textContent="Live drafts · "+counts.pending+" pending · "+counts.approve+" approved · "+counts.reject+" rejected";
+ const list=await api('/pending');el('queue').replaceChildren();
+ for(const t of list){
+ const card=document.createElement('article');el('queue').append(card);
+ function add(tag,v){const x=document.createElement(tag);x.textContent=v;card.append(x);return x}
+ add('small',(t.sample?'SAMPLE · ':'')+t.team);add('h2',t.summary);add('p','Original: '+t.original);add('p','Follow-up: '+t.question);
+ for(const d of ['approve','reject'])action(add('button',d==='approve'?'Approve':'Reject'),async()=>{
+ const r=await api('/ticket/'+t.id+'/'+d,{});card.remove();try{await load()}catch{return r.status+" · Refresh queue to update counts"}return r.status+' · '+t.summary})
+ }}
+action(el('refresh'),load);
+for(const id of ['live','sample'])action(el(id),async()=>{await api('/draft?sample='+(id==='sample'),{text:id==='sample'?'Fixed sample':el('brief').value.trim()});await load()});
+</script></html>

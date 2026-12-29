@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: briefroute
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: APP_TOKEN
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
